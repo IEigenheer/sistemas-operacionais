@@ -1,9 +1,6 @@
-"""Entidades do domínio da simulação."""
-
-from .pcb import PCB
+from .state import State, InvalidStateTransition
 from .process import Process
-from .state import InvalidStateTransition, State
-from .tcb import TCB
 from .thread import Thread
-
-__all__ = ["InvalidStateTransition", "PCB", "Process", "State", "TCB", "Thread"]
+from .pcb import PCB
+from .tcb import TCB
+from .operations import Operation, OperationType

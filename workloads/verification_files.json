@@ -1,0 +1,88 @@
+{
+  "processes": [
+    {
+      "id": "P1",
+      "arrival_time": 0,
+      "priority": 1,
+      "threads": [
+        {
+          "id": "T1",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "FS",
+              "action": "mkdir",
+              "path": "/dir"
+            },
+            {
+              "type": "FS",
+              "action": "create",
+              "path": "/dir/f"
+            },
+            {
+              "type": "FS",
+              "action": "open",
+              "path": "/dir/f",
+              "mode": "rw",
+              "fd": "f"
+            },
+            {
+              "type": "FS",
+              "action": "write",
+              "fd": "f",
+              "data": "hello world"
+            },
+            {
+              "type": "FS",
+              "action": "close",
+              "fd": "f"
+            },
+            {
+              "type": "FS",
+              "action": "open",
+              "path": "/dir/f",
+              "fd": "f"
+            },
+            {
+              "type": "FS",
+              "action": "read",
+              "fd": "f"
+            },
+            {
+              "type": "FS",
+              "action": "close",
+              "fd": "f"
+            },
+            {
+              "type": "FS",
+              "action": "read",
+              "fd": "f"
+            },
+            {
+              "type": "FS",
+              "action": "list",
+              "path": "/dir"
+            },
+            {
+              "type": "FS",
+              "action": "remove",
+              "path": "/dir/f"
+            },
+            {
+              "type": "FS",
+              "action": "remove",
+              "path": "/dir"
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

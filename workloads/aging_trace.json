@@ -1,0 +1,164 @@
+{
+  "processes": [
+    {
+      "id": "P0",
+      "arrival_time": 0,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "T0",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LOW",
+      "arrival_time": 0,
+      "priority": 6,
+      "threads": [
+        {
+          "id": "TL",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H1",
+      "arrival_time": 1,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "TH1",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H2",
+      "arrival_time": 7,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "TH2",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H3",
+      "arrival_time": 13,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "TH3",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H4",
+      "arrival_time": 19,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "TH4",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H5",
+      "arrival_time": 25,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "TH5",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H6",
+      "arrival_time": 31,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "TH6",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H7",
+      "arrival_time": 37,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "TH7",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H8",
+      "arrival_time": 43,
+      "priority": 0,
+      "threads": [
+        {
+          "id": "TH8",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

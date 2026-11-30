@@ -7,7 +7,12 @@
       "threads": [
         {
           "id": "T1",
-          "bursts": [{"type": "CPU", "duration": 4}]
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 4
+            }
+          ]
         }
       ]
     },
@@ -18,7 +23,12 @@
       "threads": [
         {
           "id": "T2",
-          "bursts": [{"type": "CPU", "duration": 2}]
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 2
+            }
+          ]
         }
       ]
     },
@@ -29,7 +39,12 @@
       "threads": [
         {
           "id": "T3",
-          "bursts": [{"type": "CPU", "duration": 1}]
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
         }
       ]
     }

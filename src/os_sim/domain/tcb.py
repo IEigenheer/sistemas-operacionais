@@ -10,6 +10,9 @@ class TCB:
     program_counter: int = 0
     registers: dict[str, int] = field(default_factory=dict)
     logical_stack: list[int] = field(default_factory=list)
+    instruction_index: int = 0
+    io_results: dict[int, str] = field(default_factory=dict)
+    file_results: dict[str, str] = field(default_factory=dict)
     _state: State = field(default=State.NEW, init=False, repr=False)
 
     @property

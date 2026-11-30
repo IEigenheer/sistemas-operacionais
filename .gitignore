@@ -8,8 +8,12 @@ venv/
 *.egg-info/
 build/
 dist/
-
-# Materiais fornecidos como fonte de verdade, mantidos fora do versionamento.
+results/
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.out
+# PDFs de entrada e materiais temporários
 SPEC.md
-docs/
 tasks/

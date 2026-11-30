@@ -1,0 +1,72 @@
+{
+  "processes": [
+    {
+      "id": "P1",
+      "arrival_time": 0,
+      "priority": 1,
+      "threads": [
+        {
+          "id": "T1",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": false,
+              "track": 55
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": false,
+              "track": 95
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": false,
+              "track": 10
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": false,
+              "track": 80
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": false,
+              "track": 15
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": false,
+              "track": 65
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": false,
+              "track": 5
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": false,
+              "track": 75
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

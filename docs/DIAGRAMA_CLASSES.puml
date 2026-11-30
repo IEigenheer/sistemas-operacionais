@@ -1,0 +1,236 @@
+@startuml
+skinparam classAttributeIconSize 0
+hide empty members
+package core {
+ class LogicalClock {
+  +now: int
+  +advance_to(target)
+}
+ class Event {
+  +time: int
+  +sequence: int
+  +type: EventType
+  +payload: Mapping
+}
+ class EventQueue {
+  +schedule()
+  +pop_next()
+  +peek()
+}
+ class EventRecord {
+  +time: int
+  +event_type: EventType
+  +description: str
+}
+ class SimulationEngine {
+  +run()
+  +report()
+  +get_records()
+}
+ class Config {
+  +scheduler: str
+  +quantum: int
+  +context_cost: int
+  +page_policy: str
+  +disk_policy: str
+}
+ class Metrics {
+  +cpu_time: int
+  +context_time: int
+  +report()
+}
+ class Timing {
+  +waiting: int
+  +first_cpu: int
+  +finished: int
+}
+}
+package domain {
+ class Process {
+  +transition_to()
+  +update_aggregate_state()
+}
+ class PCB {
+  +priority: int
+  +arrival_time: int
+  +program_counter: int
+  +open_files: dict
+  +file_aliases: dict
+}
+ class Thread {
+  +current_operation
+  +consume_cpu()
+  +advance_operation()
+  +transition_to()
+}
+ class TCB {
+  +program_counter: int
+  +instruction_index: int
+  +registers: dict
+  +logical_stack: list
+  +io_results: dict
+}
+ class Operation {
+  +kind: OperationType
+  +duration: int
+  +address: int
+  +action: str
+}
+}
+package scheduling {
+ abstract class SchedulingPolicy {
+  +enqueue(thread)
+  +dequeue_next()
+  +set_time(now)
+  +waiting()
+}
+ class FCFSPolicy
+ class RoundRobinPolicy {
+  +quantum: int
+}
+ class PriorityPolicy {
+  +aging_interval: int
+  +effective(item)
+}
+}
+package memory {
+ class MemoryManager {
+  +access()
+  +load()
+  +release()
+  +start_next()
+}
+ class PageTable {
+  +frame_for(page)
+  +map()
+  +invalidate()
+}
+ class PageEntry {
+  +present: bool
+  +frame: int
+}
+ class Frame {
+  +process_id: str
+  +page: int
+  +loaded: int
+  +touched: int
+  +referenced: bool
+}
+ class PageRequest {
+  +address: int
+  +thread_id: str
+}
+ abstract class ReplacementPolicy {
+  +victim(frames)
+}
+ class FIFO
+ class LRU
+ class ClockReplacement
+}
+package devices {
+ class Device {
+  +submit()
+  +start_next()
+  +complete()
+}
+ class IORequest {
+  +track: int
+  +blocking: bool
+  +id: int
+}
+ abstract class DevicePolicy {
+  +select(queue, head, tracks)
+}
+ class FCFSDevice
+ class SSTF
+ class SCAN {
+  +direction: int
+}
+}
+package filesystem {
+ class FileSystem {
+  +create()
+  +open()
+  +read()
+  +write()
+  +close()
+  +remove()
+  +list()
+  +recover()
+}
+ class FCB {
+  +name: str
+  +kind: str
+  +size: int
+  +permissions: str
+  +first_block: int
+}
+ class OpenFile {
+  +mode: str
+  +offset: int
+}
+ class DataBlock {
+  +data: bytes
+  +next_block: int
+}
+ class BlockCache {
+  +capacity: int
+  +read()
+  +put()
+  +invalidate()
+}
+ class RedoJournal {
+  +prepare()
+  +commit()
+  +recover()
+}
+}
+class WorkloadLoader {
+  +load(path)
+}
+SimulationEngine *-- LogicalClock
+SimulationEngine *-- EventQueue
+SimulationEngine *-- EventRecord
+SimulationEngine --> Config
+SimulationEngine *-- Metrics
+Metrics *-- Timing
+EventQueue *-- Event
+SimulationEngine o-- Process
+SimulationEngine --> SchedulingPolicy
+SimulationEngine *-- MemoryManager
+SimulationEngine *-- "2" Device
+SimulationEngine *-- FileSystem
+WorkloadLoader ..> Process : cria
+Process *-- PCB
+Process *-- "1..*" Thread
+Thread *-- TCB
+Thread *-- "1..*" Operation
+SchedulingPolicy <|-- FCFSPolicy
+FCFSPolicy <|-- RoundRobinPolicy
+SchedulingPolicy <|-- PriorityPolicy
+SchedulingPolicy o-- Thread : prontos
+PCB *-- PageTable
+PageTable *-- PageEntry
+MemoryManager o-- PageTable
+MemoryManager *-- Frame
+MemoryManager o-- PageRequest
+MemoryManager *-- ReplacementPolicy
+ReplacementPolicy <|-- FIFO
+ReplacementPolicy <|-- LRU
+ReplacementPolicy <|-- ClockReplacement
+Device *-- DevicePolicy
+Device o-- IORequest
+DevicePolicy <|-- FCFSDevice
+DevicePolicy <|-- SSTF
+DevicePolicy <|-- SCAN
+FileSystem *-- FCB : raiz
+FCB *-- FCB : filhos
+FileSystem *-- DataBlock
+FileSystem *-- OpenFile : tabela global
+PCB --> OpenFile : descritores locais
+OpenFile --> FCB
+FCB --> DataBlock : primeiro bloco
+DataBlock --> DataBlock : próximo
+FileSystem *-- BlockCache
+FileSystem *-- "0..1" RedoJournal
+@enduml

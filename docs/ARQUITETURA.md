@@ -71,3 +71,11 @@ A prioridade do estado agregado do processo é TERMINATED (todas terminadas), RU
 ## Limitações
 
 Modelo de uma CPU; paginação sem TLB, espaço de endereçamento esparso não limitado por tamanho de processo, sem páginas sujas nem custo separado de escrita. Não há proteção por usuário/grupo, sincronização entre threads, arquivo persistente físico, DMA, ou sistema de arquivos ligado implicitamente à fila do disco. O journal de pós-imagem é didático, não possui truncamento/checkpoint e seu replay é offline, com descritores fechados. A representação encadeada facilita crescimento sem área contígua, mas exige percorrer a cadeia e guardar ponteiros por bloco. A interface guarda snapshots completos (custo de memória cresce com eventos e entidades). A semente é registrada, mas nenhuma carga contém aleatoriedade.
+
+## Terminal e execução incremental
+
+`SimulationEngine.step()` processa um evento agendado e seus registros instantâneos; `until()` respeita a ordenação por tempo e sequência e `run()` utiliza o mesmo mecanismo. Métricas parciais consideram trabalho decorrido e deixam indefinidos os tempos de conclusão e resposta ainda indisponíveis.
+
+`InteractiveShell` mantém a carga editável e um PCB de sessão independente dos processos da carga. Operações de arquivos passam pela mesma implementação do núcleo, como eventos no clock atual; descritores, permissões, cache, blocos e journal são compartilhados com a simulação. O PCB da sessão não é escalonado e não aparece nas métricas de processos. `reset` descarta recursos e descritores da sessão. As operações interativas não integram o JSON exportado, portanto reproduzir o cenário completo requer repetir esses comandos. A captura de snapshots consome memória proporcional ao histórico. O HTML é replay offline de um histórico parcial ou final, não uma conexão ao simulador.
+
+Na preparação interativa, eventos de arquivos são processados no clock atual sem consumir eventos da carga. Alterações da carga preservam o sistema de arquivos e o PCB da sessão; `run`, `step` ou `until` iniciam a execução da carga. Após operações de arquivos, alterações da geometria, cache ou journal exigem `reset`, que preserva carga e configuração, mas descarta os recursos da sessão.

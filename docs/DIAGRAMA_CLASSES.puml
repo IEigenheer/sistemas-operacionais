@@ -24,6 +24,9 @@ package core {
 }
  class SimulationEngine {
   +run()
+  +step()
+  +until(time)
+  +interactive_file(operation)
   +report()
   +get_records()
 }
@@ -185,6 +188,15 @@ package filesystem {
   +recover()
 }
 }
+class InteractiveShell {
+  +cmdloop()
+  +do_step()
+  +do_run()
+  +do_export()
+}
+InteractiveShell --> SimulationEngine
+InteractiveShell --> WorkloadLoader
+SimulationEngine *-- PCB : sessão
 class WorkloadLoader {
   +load(path)
 }

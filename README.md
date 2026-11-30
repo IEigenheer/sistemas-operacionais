@@ -6,7 +6,7 @@ Evolução da MA1 em Python: uma CPU lógica, processos/threads, escalonamento F
 
 ## Instalação e execução
 
-Requisito: Python **3.12 ou superior**. O núcleo e a CLI dependem somente da biblioteca padrão; `pytest` é uma dependência de desenvolvimento. O gráfico funciona em navegador moderno, sem servidor. A validação desta entrega utilizou Python 3.14.6 e pytest 9.2.0.
+Requisito: Python **3.12 ou superior**. O núcleo e a CLI dependem somente da biblioteca padrão; `pytest` é uma dependência de desenvolvimento. O gráfico funciona em navegador moderno, sem servidor. Os experimentos originais do artigo usaram Python 3.13.5. Na auditoria final, a suíte foi executada com Python 3.14.6 e pytest 9.1.1; o ambiente virtual existente contém pytest 9.2.0.
 
 ```bash
 python -m venv .venv
@@ -20,23 +20,70 @@ python -m pytest -q
 python -m compileall -q src
 ```
 
-Resultado esperado: **80 testes aprovados**; a carga de verificação termina em `final_clock=7` e T1, T2 e T3 terminam em 4, 6 e 7. O comando `os-sim` é um alias instalado para `python -m os_sim`. Se quiser executar sem instalação, use `PYTHONPATH=src python -m os_sim ...` no Unix ou `$env:PYTHONPATH="src"` no PowerShell.
+Resultado esperado: **90 testes aprovados**; a carga de verificação termina em `final_clock=7` e T1, T2 e T3 terminam em 4, 6 e 7. O comando `os-sim` é um alias instalado para `python -m os_sim`. Se quiser executar sem instalação, use `PYTHONPATH=src python -m os_sim ...` no Unix ou `$env:PYTHONPATH="src"` no PowerShell.
 
 ## Demonstração integrada (recomendada)
 
 ```bash
-python -m os_sim --workload workloads/mixed.json --scheduler rr --quantum 3 --context-cost 1 --page-policy lru --frames 3 --disk-policy sstf --cache-blocks 4 --journal --log results/mixed.jsonl --metrics results/mixed.json --html results/mixed.html
+python -m os_sim --workload workloads/demo_replay.json --scheduler rr --quantum 3 --context-cost 1 --page-policy lru --frames 3 --disk-policy sstf --cache-blocks 4 --journal --log results/demo_replay.jsonl --metrics results/demo_replay.json --html results/demo_replay.html
 ```
 
-Abra `results/mixed.html` no navegador (duplo clique ou Ctrl+O). O painel permite reproduzir/pausar a execução, avançar ou voltar por snapshot, procurar eventos, ver o Gantt de CPU, estados, fila de prontos, molduras, paginador e dispositivos. Ele apresenta o traço da execução selecionada; para mudar uma política ou carga, rode novamente a CLI. A interface não tem conexão de rede nem dependência JavaScript externa. Os snapshots são registrados depois de cada evento agendado (podem agrupar vários registros instantâneos do mesmo evento). Sem `--html`, não são guardados snapshots ou intervalos gráficos.
+O HTML abre automaticamente no navegador padrão; acrescente `--no-open` para apenas gerá-lo. O painel permite reproduzir/pausar a execução, avançar ou voltar por snapshot, procurar eventos, ver o Gantt de CPU, estados, fila de prontos, molduras, paginador e dispositivos. Ele apresenta o traço da execução selecionada; para mudar uma política ou carga, rode novamente a CLI. A interface não tem conexão de rede nem dependência JavaScript externa. Os snapshots são registrados depois de cada evento agendado (podem agrupar vários registros instantâneos do mesmo evento). Sem `--html`, não são guardados snapshots ou intervalos gráficos.
 
-Com a configuração acima, espera-se clock final 79, CPU útil 32/79, 21 trocas de contexto, 7 faltas de página em 8 referências, 45 trilhas de deslocamento do disco, 3 commits de journal e 0 erros de arquivos. A CLI sempre mostra as métricas; `--quiet` omite somente as linhas de eventos no console.
+Com a configuração acima, espera-se clock final 79, CPU útil 32/79, 21 trocas de contexto, 7 faltas de página em 8 referências, 45 trilhas de deslocamento do disco, 3 acertos de cache, 3 commits de journal e 0 erros de arquivos. A carga realiza duas leituras do mesmo arquivo para demonstrar os acertos de cache. Os cartões mostram os valores acumulados no snapshot selecionado. A CLI sempre mostra as métricas; `--quiet` omite somente as linhas de eventos no console.
+
+![Replay real do cenário integrado, no snapshot de clock 33](docs/replay.png)
+
+## Terminal interativo
+
+```bash
+python -m os_sim --interactive
+python -m os_sim --interactive --workload workloads/mixed.json --scheduler rr --no-open
+```
+
+Use `help` ou `help COMANDO` para consultar a sintaxe. Exemplo de construção e demonstração:
+
+```text
+process P1 0 1
+thread P1 T1
+op P1 T1 CPU 3
+op P1 T1 MEM 67
+op P1 T1 IO char true
+op P1 T1 CPU 2
+export carga.json
+config frames 2
+mkdir /dados
+cd /dados
+touch nota
+open nota arquivo rw
+write arquivo "ola mundo"
+close arquivo
+cat nota
+step
+ps
+threads
+mem
+queues
+devices
+metrics
+until 5
+run
+gui replay.html
+reset
+exit
+```
+
+`load CAMINHO` carrega uma carga; `process ID CHEGADA PRIORIDADE`, `thread PID TID` e `op` constroem cargas. `op` aceita CPU, MEM, IO e FS (para FS, forneça o objeto JSON entre aspas simples). Use aspas para argumentos com espaços; em caminhos Windows prefira barras `/`. `export` valida e salva a carga para `python -m os_sim --workload carga.json`. Configuração e carga só podem mudar antes de começar; `reset` descarta a execução e libera a edição. `step` processa um evento agendado; `until` inclui eventos no instante indicado sem adiantar o relógio vazio. As métricas parciais usam valores nulos para tempos ainda indisponíveis.
+
+`pwd`, `ls`, `cd`, `mkdir`, `touch`, `open`, `read`, `write`, `close`, `cat` e `rm` acessam apenas arquivos simulados. `open CAMINHO ALIAS [r|w|rw]` cria descritor no PCB próprio da sessão; `read ALIAS [TAMANHO]` e `write ALIAS TEXTO` usam seu cursor. Operações de arquivos são eventos no relógio atual e podem processar antes eventos já agendados nesse instante. Elas não são incluídas na carga exportada. A sessão funciona sem carga: consultas e operações de arquivos anteriores ao início da carga preservam arquivos e descritores durante sua configuração. Consultas não processam eventos da carga. Depois de usar o sistema de arquivos, alterações de `block_size`, `disk_blocks`, `cache_blocks` ou `journal` exigem `reset`; o reset descarta arquivos e descritores simulados, mantém a carga e a configuração e retorna ao diretório raiz. O replay de `gui` apresenta histórico parcial ou concluído, nunca controle ao vivo. `load`, `export` e `gui` usam caminhos reais apenas para importação e exportação explícitas.
 
 ## Parâmetros
 
 | Parâmetro | Padrão | Significado |
 |---|---:|---|
-| `--workload` | obrigatório | Caminho do JSON externo |
+| `--workload` | obrigatório no batch | Caminho do JSON externo |
+| `--interactive` | desligado | Abre o terminal persistente |
+| `--no-open` | desligado | Não abre o replay automaticamente |
 | `--scheduler` | fcfs | fcfs, rr, priority, aging (menor número = maior prioridade) |
 | `--quantum` | 3 | Limite de CPU útil por despacho RR; inteiro positivo |
 | `--context-cost` | 0 | Custo lógico de cada despacho; inteiro não negativo |
@@ -138,7 +185,7 @@ python scripts/experiments.py
 python scripts/experiments.py results/reproducao
 ```
 
-O script fixa a semente 42, custo de troca 1 e os demais valores-base do Config, muda uma variável por comparação e produz `summary.csv`, JSON por execução, JSONL dos eventos e `replay_mixed.html`. São realizados: E1 políticas CPU, E2 quantum, E3 quantidade de molduras, E4 substituição de páginas, E5 aging, E6 escalonamento de disco, E7 cache, E8 journal (replay descartando transação não confirmada) e E9 integração mista e I/O-bound. Os dados brutos ficam em `results/` (ignorado pelo Git). O script `scripts/build_workloads.py` recria as cargas fixas distribuídas; não é necessário executá-lo para usar o simulador. O artigo contém os valores medidos e a interpretação.
+O script fixa a semente 42, custo de troca 1 e os demais valores-base do Config, muda uma variável por comparação e produz `summary.csv`, JSON por execução, JSONL dos eventos e `replay_mixed.html`. São realizados: E1 políticas CPU, E2 quantum, E3 quantidade de molduras, E4 substituição de páginas, E5 aging, E6 escalonamento de disco, E7 cache, E8 journal (replay descartando transação não confirmada) e E9 integração mista e I/O-bound. Os dados brutos ficam em `results/` (ignorado pelo Git). O script `scripts/build_workloads.py` recria as cargas fixas distribuídas; não é necessário executá-lo para usar o simulador. O artigo contém os valores medidos e a interpretação. Em E9, `mixed.json` gera 0 acertos e 3 faltas de cache; `demo_replay.json` acrescenta uma segunda leitura e gera 3 acertos e 3 faltas.
 
 Testes unitários cobrem estados, clock, fila de eventos, políticas, geometria, substituição, permissões, descritores, bloco cheio, cache e journal. Testes de integração verificam determinismo, término, métricas manuais, preempção, tradução, bloqueio/desbloqueio, mailbox assíncrono, liberação de recursos, carga inválida e exportação de log/JSON/HTML. O teste visual adicional foi feito no Chromium headless com o conteúdo HTML carregado no navegador, exercitando slider, botões, reprodução e filtro. O ambiente de validação não permitia navegação direta a `file://`, embora o HTML não necessite de servidor.
 
@@ -146,7 +193,7 @@ Testes unitários cobrem estados, clock, fila de eventos, políticas, geometria,
 
 O diretório `src/os_sim/` contém o núcleo, as políticas e a CLI; `tests/` reúne os testes; `workloads/` contém as cargas; `scripts/` reproduz os experimentos; e `docs/` reúne arquitetura, diagrama e artigo. O PDF e a fonte LaTeX do artigo são versionados. Para recompilá-lo, execute `pdflatex` duas vezes em `docs/` com a classe IEEEtran instalada.
 
-Na reprodução desta entrega, os 80 testes passaram e as 23 execuções confirmaram os resultados apresentados no artigo. FCFS, RR e prioridade tiveram clocks 51, 62 e 51; FIFO com 3 molduras teve 14 faltas e LRU teve 12; as distâncias de disco FCFS, SSTF e SCAN foram 445, 135 e 143 trilhas. O cenário misto terminou em 79 unidades, com 7 faltas de página, 45 trilhas e recuperação do journal confirmada. O replay gerado foi aberto em Chrome headless, exercitando navegação, controle deslizante, filtro, reprodução e reinício.
+Na reprodução desta entrega, os 90 testes passaram e as 23 execuções confirmaram os resultados apresentados no artigo. FCFS, RR e prioridade tiveram clocks 51, 62 e 51; FIFO com 3 molduras teve 14 faltas e LRU teve 12; as distâncias de disco FCFS, SSTF e SCAN foram 445, 135 e 143 trilhas. O cenário misto terminou em 79 unidades, com 7 faltas de página, 45 trilhas e recuperação do journal confirmada. O replay gerado foi aberto em Chrome headless, exercitando navegação, controle deslizante, filtro, reprodução e reinício.
 
 ## Referências e ferramentas de apoio
 
@@ -154,4 +201,4 @@ Na reprodução desta entrega, os 80 testes passaram e as 23 execuções confirm
 - I. L. Eigenheer e S. P. Costa, *Entrega MA1: Simulador didático de sistemas operacionais*, material fornecido; base em [GitHub](https://github.com/IEigenheer/sistemas-operacionais).
 - R. H. Arpaci-Dusseau e A. C. Arpaci-Dusseau, *Operating Systems: Three Easy Pieces*, v. 1.10, 2023, [página oficial](https://pages.cs.wisc.edu/~remzi/OSTEP/).
 - IEEEtran, classe LaTeX para artigo IEEE em duas colunas. Graphviz para renderizar UML e Chromium/Playwright somente para QA visual, não dependências de execução.
-- ChatGPT auxiliou a implementação, testes, experimentos, documentação e redação do relatório. A especificação exige que o grupo revise a solução, compreenda integralmente o código e declare ferramentas de apoio antes da submissão.
+- ChatGPT e Codex auxiliaram o desenvolvimento, a revisão e a documentação do projeto, incluindo testes e análise dos experimentos. A especificação exige que o grupo revise a solução, compreenda integralmente o código e declare ferramentas de apoio antes da submissão.

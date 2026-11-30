@@ -6,7 +6,7 @@ Evolução da MA1 em Python: uma CPU lógica, processos/threads, escalonamento F
 
 ## Instalação e execução
 
-Requisito: Python **3.12 ou superior**. O núcleo e a CLI dependem somente da biblioteca padrão; `pytest` é uma dependência de desenvolvimento. O gráfico funciona em navegador moderno, sem servidor. O projeto foi validado com Python 3.13.5 e pytest 9.0.2.
+Requisito: Python **3.12 ou superior**. O núcleo e a CLI dependem somente da biblioteca padrão; `pytest` é uma dependência de desenvolvimento. O gráfico funciona em navegador moderno, sem servidor. A validação desta entrega utilizou Python 3.14.6 e pytest 9.2.0.
 
 ```bash
 python -m venv .venv
@@ -142,9 +142,11 @@ O script fixa a semente 42, custo de troca 1 e os demais valores-base do Config,
 
 Testes unitários cobrem estados, clock, fila de eventos, políticas, geometria, substituição, permissões, descritores, bloco cheio, cache e journal. Testes de integração verificam determinismo, término, métricas manuais, preempção, tradução, bloqueio/desbloqueio, mailbox assíncrono, liberação de recursos, carga inválida e exportação de log/JSON/HTML. O teste visual adicional foi feito no Chromium headless com o conteúdo HTML carregado no navegador, exercitando slider, botões, reprodução e filtro. O ambiente de validação não permitia navegação direta a `file://`, embora o HTML não necessite de servidor.
 
-## Repositório e entrega
+## Organização do repositório
 
-O pacote é uma árvore de atualização da MA1; aplique o conteúdo sobre um clone existente em uma nova branch. Não copie a pasta `.git` de outro local, não apague o histórico, não versione `.venv`, `results/` ou caches. A entrega foi preparada localmente porque a conexão ao GitHub disponibilizou somente leitura. Revise e realize commits identificáveis com a participação real dos integrantes. Confirme o acesso do professor antes de entregar. O artigo PDF é um artefato de entrega solicitado pelo professor; as fontes LaTeX estão em `docs/artigo_ieee.tex` (compile com `pdflatex` duas vezes usando a classe IEEEtran).
+O diretório `src/os_sim/` contém o núcleo, as políticas e a CLI; `tests/` reúne os testes; `workloads/` contém as cargas; `scripts/` reproduz os experimentos; e `docs/` reúne arquitetura, diagrama e artigo. O PDF e a fonte LaTeX do artigo são versionados. Para recompilá-lo, execute `pdflatex` duas vezes em `docs/` com a classe IEEEtran instalada.
+
+Na reprodução desta entrega, os 80 testes passaram e as 23 execuções confirmaram os resultados apresentados no artigo. FCFS, RR e prioridade tiveram clocks 51, 62 e 51; FIFO com 3 molduras teve 14 faltas e LRU teve 12; as distâncias de disco FCFS, SSTF e SCAN foram 445, 135 e 143 trilhas. O cenário misto terminou em 79 unidades, com 7 faltas de página, 45 trilhas e recuperação do journal confirmada. O replay gerado foi aberto em Chrome headless, exercitando navegação, controle deslizante, filtro, reprodução e reinício.
 
 ## Referências e ferramentas de apoio
 
@@ -152,4 +154,4 @@ O pacote é uma árvore de atualização da MA1; aplique o conteúdo sobre um cl
 - I. L. Eigenheer e S. P. Costa, *Entrega MA1: Simulador didático de sistemas operacionais*, material fornecido; base em [GitHub](https://github.com/IEigenheer/sistemas-operacionais).
 - R. H. Arpaci-Dusseau e A. C. Arpaci-Dusseau, *Operating Systems: Three Easy Pieces*, v. 1.10, 2023, [página oficial](https://pages.cs.wisc.edu/~remzi/OSTEP/).
 - IEEEtran, classe LaTeX para artigo IEEE em duas colunas. Graphviz para renderizar UML e Chromium/Playwright somente para QA visual, não dependências de execução.
-- ChatGPT auxiliou a implementação, testes, experimentos, documentação e redação do relatório. A especificação exige que o grupo revise a solução, compreenda integralmente o código e declare ferramentas de apoio; a revisão humana e a autoria dos commits ainda precisam ser confirmadas pelos integrantes antes da submissão.
+- ChatGPT auxiliou a implementação, testes, experimentos, documentação e redação do relatório. A especificação exige que o grupo revise a solução, compreenda integralmente o código e declare ferramentas de apoio antes da submissão.

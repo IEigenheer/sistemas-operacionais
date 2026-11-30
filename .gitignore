@@ -17,3 +17,8 @@ results/
 # PDFs de entrada e materiais temporários
 SPEC.md
 tasks/
+/sistemas-operacionais-final/
+/Simulador_SO_Entrega_Final.zip
+.env
+.env.*
+!.env.example

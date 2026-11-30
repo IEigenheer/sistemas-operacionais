@@ -23,17 +23,14 @@ THREAD_TRANSITIONS: dict[State, frozenset[State]] = {
 
 PROCESS_TRANSITIONS: dict[State, frozenset[State]] = {
     State.NEW: frozenset({State.READY}),
-    State.READY: frozenset({State.RUNNING, State.TERMINATED}),
-    State.RUNNING: frozenset({State.READY, State.TERMINATED}),
+    State.READY: frozenset({State.RUNNING, State.BLOCKED, State.TERMINATED}),
+    State.RUNNING: frozenset({State.READY, State.BLOCKED, State.TERMINATED}),
     State.BLOCKED: frozenset({State.READY}),
     State.TERMINATED: frozenset(),
 }
 
 
-def validate_transition(
-    current: State, target: State, allowed: dict[State, frozenset[State]]
-) -> None:
+def validate_transition(current: State, target: State,
+                        allowed: dict[State, frozenset[State]]) -> None:
     if target not in allowed[current]:
-        raise InvalidStateTransition(
-            f"invalid state transition: {current.value} -> {target.value}"
-        )
+        raise InvalidStateTransition(f"invalid state transition: {current.value} -> {target.value}")

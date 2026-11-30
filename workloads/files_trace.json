@@ -1,0 +1,105 @@
+{
+  "processes": [
+    {
+      "id": "P1",
+      "arrival_time": 0,
+      "priority": 1,
+      "threads": [
+        {
+          "id": "T1",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "FS",
+              "action": "mkdir",
+              "path": "/docs"
+            },
+            {
+              "type": "FS",
+              "action": "create",
+              "path": "/docs/a"
+            },
+            {
+              "type": "FS",
+              "action": "open",
+              "path": "/docs/a",
+              "mode": "rw",
+              "fd": "w"
+            },
+            {
+              "type": "FS",
+              "action": "write",
+              "fd": "w",
+              "data": "abcdefghijklmnopqrstuvwxyz0123456789"
+            },
+            {
+              "type": "FS",
+              "action": "close",
+              "fd": "w"
+            },
+            {
+              "type": "FS",
+              "action": "open",
+              "path": "/docs/a",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "read",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "close",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "open",
+              "path": "/docs/a",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "read",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "close",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "open",
+              "path": "/docs/a",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "read",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "close",
+              "fd": "r"
+            },
+            {
+              "type": "FS",
+              "action": "list",
+              "path": "/docs"
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

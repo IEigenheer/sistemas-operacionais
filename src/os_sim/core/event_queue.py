@@ -28,20 +28,8 @@ class EventQueue:
         thread_id: str | None = None,
         payload: Mapping[str, object] | None = None,
     ) -> Event:
-        if isinstance(time, bool) or not isinstance(time, int):
-            raise TypeError("event time must be an integer")
-        if time < 0:
-            raise ValueError("event time cannot be negative")
-        if not isinstance(event_type, EventType):
-            raise TypeError("event type must be an EventType")
-        event = Event(
-            time=time,
-            sequence=self._next_sequence,
-            type=event_type,
-            process_id=process_id,
-            thread_id=thread_id,
-            payload={} if payload is None else payload,
-        )
+        event = Event(time, self._next_sequence, event_type, process_id, thread_id,
+                      {} if payload is None else payload)
         self._next_sequence += 1
         heapq.heappush(self._items, _QueueItem(event.time, event.sequence, event))
         return event

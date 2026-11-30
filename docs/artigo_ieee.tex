@@ -1,0 +1,220 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,booktabs,array,graphicx,url,balance}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\renewcommand{\abstractname}{Resumo}
+\renewcommand{\IEEEkeywordsname}{Palavras-chave}
+\title{Simulador Didático de Sistemas Operacionais Orientado a Eventos Discretos: Projeto e Avaliação de Políticas}
+\author{\IEEEauthorblockN{Isaac Loureiro Eigenheer}
+\IEEEauthorblockA{RA: 115095\\Disciplina de Sistemas Operacionais}
+\and
+\IEEEauthorblockN{Samuel Prado Costa}
+\IEEEauthorblockA{RA: 115116\\Disciplina de Sistemas Operacionais}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Este trabalho apresenta um simulador didático de sistemas operacionais orientado a objetos e a eventos discretos, desenvolvido como evolução da entrega intermediária MA1. O modelo integra escalonamento de threads, memória paginada, dispositivos de entrada e saída e sistema de arquivos hierárquico, com clock lógico, registros de eventos e métricas reproduzíveis. Além das políticas obrigatórias FCFS, Round Robin, prioridades e FIFO de páginas, são contemplados envelhecimento de prioridades, LRU, Clock, SSTF, SCAN, cache de blocos, journal de redo e interface gráfica de reprodução. A avaliação compreende 23 execuções em nove grupos de experimentos e uma suíte de 90 testes automatizados. Na carga de CPU, Round Robin com quantum 3 obteve resposta média de 7,6 unidades contra 21,8 de FCFS, ao custo de maior sobrecarga. Na carga de memória, LRU produziu 12 faltas contra 14 de FIFO; no disco, SSTF reduziu o deslocamento de 445 para 135 trilhas. Os resultados evidenciam compromissos entre responsividade, eficiência e uso de recursos, dentro dos limites de um modelo didático determinístico.
+\end{abstract}
+\begin{IEEEkeywords}
+sistemas operacionais, simulação de eventos discretos, escalonamento, paginação, entrada e saída, sistema de arquivos.
+\end{IEEEkeywords}
+
+\section{Introdução}
+Sistemas operacionais (SOs) coordenam a execução de programas e o uso de recursos como CPU, memória e dispositivos de armazenamento. Decisões sobre a ordem de execução, substituição de páginas ou atendimento de requisições afetam métricas observáveis, embora a avaliação isolada de uma política não capture necessariamente a interação entre subsistemas \cite{ostep}. Um simulador didático permite explicitar tais relações sem depender dos mecanismos internos do sistema hospedeiro.
+
+A especificação da disciplina \cite{spec} requer uma simulação orientada a objetos e controlada por eventos, com processos, threads, escalonamento, memória, entrada e saída (E/S), arquivos, testes e experimentos. Na MA1 \cite{ma1}, o núcleo de eventos, as entidades de execução e FCFS constituíam a base, com uma carga de verificação e testes iniciais. Esta etapa expande essa arquitetura para o escopo final e para as cinco categorias de extensões opcionais.
+
+O objetivo é avaliar, por meio de cargas externas reproduzíveis, como políticas alternativas alteram a espera, resposta, retorno, utilização de recursos, faltas de página e deslocamento de disco. O programa não substitui o SO real: processos e threads são objetos Python e o tempo é inteiro e abstrato. As operações não dependem de relógio de parede ou de paralelismo real.
+
+\section{Arquitetura e modelo de execução}
+\subsection{Organização orientada a objetos}
+O código está organizado em módulos independentes para o núcleo, domínio, escalonamento, memória, dispositivos, sistema de arquivos, métricas e carregamento de cargas. A Fig.~\ref{fig:architecture} resume as dependências. O \texttt{SimulationEngine} coordena \texttt{LogicalClock} e \texttt{EventQueue}, delegando decisões aos serviços. As abstrações \texttt{SchedulingPolicy}, \texttt{ReplacementPolicy} e \texttt{DevicePolicy} permitem trocar políticas sem alterar a lógica principal. O UML completo e a documentação das classes estão no pacote do projeto, cuja base é o repositório da MA1 \cite{repo}.
+
+\begin{figure}[!t]
+\centering
+\resizebox{\columnwidth}{!}{\begin{tikzpicture}[node distance=5mm and 3mm, every node/.style={font=\small}, box/.style={draw,rounded corners=1.5pt,align=center,minimum height=7mm,inner sep=4pt}, arr/.style={-{Latex[length=2mm]},thin}]
+\node[box,minimum width=49mm] (loader) {CLI / WorkloadLoader};
+\node[box,below=of loader,minimum width=49mm] (engine) {SimulationEngine\\Clock, EventQueue, Metrics};
+\node[box,below=8mm of engine,xshift=-28mm] (sched) {Escalonamento\\de CPU};
+\node[box,right=of sched] (mem) {Memória\\paginada};
+\node[box,right=of mem] (io) {Dispositivos\\de E/S};
+\node[box,right=of io] (fs) {Sistema de\\arquivos};
+\node[box,below=8mm of mem,xshift=10mm,minimum width=57mm] (domain) {Process / PCB / Thread / TCB};
+\draw[arr] (loader)--(engine);
+\foreach \n in {sched,mem,io,fs} {\draw[arr] (engine.south)--(\n.north);\draw[arr] (\n.south)--(domain.north);}
+\end{tikzpicture}}
+\caption{Visão modular do simulador. O núcleo coordena os serviços e a evolução dos objetos de domínio no mesmo clock lógico.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Clock lógico, estados e controle}
+A fila de eventos é uma heap ordenada por tempo e sequência monotônica de agendamento. O clock avança ao instante do próximo evento, nunca retrocede e não consome tempo real para simular espera. Eventos já agendados no mesmo instante são processados antes de iniciar nova troca de contexto; operações instantâneas são tratadas na ordem causal do evento que as desencadeia. Empates de chegada preservam a ordem do arquivo.
+
+O processo agrega recursos em um PCB: identificador, chegada, prioridade, estado, contador lógico acumulado, registradores, relação de threads, tabela de páginas e descritores abertos. Cada thread pertence a um processo e possui um TCB com estado, contador de programa, índice da operação, registradores, pilha de continuação lógica e caixa de resultados de E/S. O contador registra ticks executados; a pilha guarda a continuação durante bloqueio e é liberada no retorno. A Fig.~\ref{fig:states} mostra o ciclo de vida.
+
+\begin{figure}[!t]
+\centering
+\resizebox{\columnwidth}{!}{\begin{tikzpicture}[every node/.style={font=\small}, st/.style={draw,rounded corners=2pt,minimum width=15mm,minimum height=7mm,align=center},arr/.style={-{Latex[length=2mm]}}]
+\node[st] (n) at (0,0) {NEW};
+\node[st] (r) at (2.5,0) {READY};
+\node[st] (x) at (5.05,0) {RUNNING};
+\node[st] (t) at (8.0,0) {TERMINATED};
+\node[st] (b) at (3.77,-1.65) {BLOCKED};
+\draw[arr] (n)--node[above=2pt,font=\scriptsize]{admissão}(r);
+\draw[arr] (r) to[bend left=20] node[above,font=\scriptsize]{despacho}(x);
+\draw[arr] (x) to[bend left=20] node[below,font=\scriptsize]{quantum}(r);
+\draw[arr] (x)--node[above=2pt,font=\scriptsize]{fim}(t);
+\draw[arr] (x)--node[right,font=\scriptsize,align=left]{falta/\,E/S}(b);
+\draw[arr] (b)--node[left,font=\scriptsize]{conclusão}(r);
+\end{tikzpicture}}
+\caption{Transições das threads. O estado do processo é derivado do conjunto de suas threads.}
+\label{fig:states}
+\end{figure}
+
+A unidade escalonável é a thread. Um processo está em execução se alguma de suas threads executa; pronto se nenhuma executa e alguma está pronta; bloqueado se as restantes estão bloqueadas; finalizado quando todas terminam. Assim, uma thread bloqueada não impede a execução de outra do mesmo processo. O motor registra estados e causas de transição, liberando as molduras e descritores no encerramento do processo.
+
+\subsection{Escalonamento e troca de contexto}
+Conforme os princípios de escalonamento discutidos em \cite{ostep}, FCFS (\textit{First-Come, First-Served}) retira threads da fila FIFO sem preempção. Round Robin (RR) limita a execução de CPU útil por quantum configurável; se houver trabalho restante ao fim do quantum, preserva o surto restante e retorna a thread ao fim da fila. Prioridades é não preemptivo: menor valor numérico indica maior prioridade, com empate resolvido por ordem de entrada na fila. Uma variante opcional, aging, calcula a prioridade efetiva no despacho:
+\begin{equation}
+ p_{\mathrm{ef}}=p_{0}-\left\lfloor\frac{t-t_{\mathrm{ready}}}{a}\right\rfloor,
+\label{eq:aging}
+\end{equation}
+onde $p_0$ é a prioridade base e $a>0$ é o intervalo de envelhecimento. O benefício é reduzir a espera de tarefas que permanecem prontas, sem interromper a execução atual.
+
+O custo de troca de contexto ocupa a CPU sem executar carga útil. Cada restauração/despacho, inclusive a primeira e a retomada da mesma thread, conta como uma troca. A seleção ocorre ao final do intervalo de contexto; assim, chegadas durante esse intervalo podem alterar a escolha. Essa convenção é aplicada uniformemente a todas as políticas e explicitada nas métricas.
+
+\section{Memória, entrada e saída e arquivos}
+\subsection{Paginação}
+Cada processo possui tabela de páginas independente. Para um endereço lógico $v$ e tamanho de página $P$, a página $p$ e o deslocamento $d$ são calculados por
+\begin{equation}
+ p=\lfloor v/P\rfloor,\qquad d=v\bmod P.
+\end{equation}
+Se a página está presente na moldura $m$, o endereço físico é $mP+d$. Caso contrário, há falta de página e a thread fica bloqueada. O paginador serializado atende a fila em FCFS, utiliza moldura livre ou seleciona vítima e invalida a entrada anterior. O carregamento ocorre ao final do tempo de serviço. A referência é então satisfeita atomicamente e a thread torna-se pronta; não se conta um novo acesso ao retomar.
+
+A substituição é global. FIFO escolhe a página carregada há mais tempo; LRU escolhe aquela com acesso mais antigo; Clock usa ponteiro circular e bit de referência para uma segunda chance \cite{ostep}. Um contador monotônico de operações resolve empates e mantém a ordem das referências no mesmo clock. As três políticas são componentes substituíveis.
+
+\subsection{Dispositivos de entrada e saída}
+Dispositivos e filas são abstrações de mecanismos de E/S discutidos em \cite{ostep}. O modelo contém um dispositivo de bloco e um de caractere, cada qual com fila independente, estado ativo e tempo de serviço. Uma solicitação bloqueante suspende a thread até a interrupção simulada de conclusão. Na modalidade não bloqueante, a thread continua e recebe o resultado em \texttt{TCB.io\_results}, indexado pelo identificador da requisição. Não há espera ativa. Requisições assíncronas são drenadas até a conclusão mesmo quando a thread solicitante já terminou, sem reativá-la.
+
+O dispositivo de caractere usa FCFS. Para o disco, FCFS atende a ordem de chegada, SSTF seleciona a trilha pendente mais próxima da posição corrente e SCAN percorre as solicitações na direção vigente. Ao inverter, SCAN inclui o percurso até a extremidade física, se necessário. O custo de uma requisição de disco é $b+c\Delta$, onde $b$ é o tempo-base de serviço, $c$ é o custo por trilha e $\Delta$ é o deslocamento. A seleção não interrompe um serviço em andamento. Empates de distância são resolvidos por ordem de solicitação.
+
+\subsection{Sistema de arquivos}
+A organização hierárquica e o uso de descritores seguem abstrações de sistemas de arquivos discutidas em \cite{ostep}. O sistema de arquivos é uma árvore enraizada em \texttt{/}. Cada FCB representa arquivo ou diretório e armazena nome, tipo, permissões básicas, tamanho, criação, modificação e primeiro bloco. Diretórios contêm FCBs filhos. Caminhos absolutos são resolvidos componente a componente; criação e remoção verificam o diretório pai, enquanto leitura e escrita verificam modos e permissões.
+
+Uma abertura associa um descritor numérico local (acessível na carga por um alias) a uma entrada da tabela global de arquivos abertos. Cada entrada mantém FCB, modo de acesso e cursor. As threads do mesmo processo compartilham a tabela local; processos diferentes podem utilizar o mesmo número de descritor sem conflito. São implementadas criação de arquivo e diretório, abertura, leitura, escrita, fechamento, remoção e listagem. Operações inválidas retornam erro registrado, incluindo descritor fechado, arquivo inexistente, falta de permissão, disco cheio e remoção de arquivo aberto.
+
+O armazenamento usa blocos encadeados de tamanho fixo. Cada bloco possui dados e ponteiro para o próximo. A estratégia permite expansão sem exigir sequência física contígua, mas requer percorrer a cadeia em acessos posicionais e utiliza espaço para ponteiros. O cache LRU é de leitura, com atualização \textit{write-through} de blocos já residentes e invalidação quando removidos. A opção de journal registra uma pós-imagem preparada, marca commit e publica a alteração. O replay a partir da imagem inicial considera somente transações confirmadas. Trata-se de redo lógico, não de um mecanismo de durabilidade física. As operações FS são instantâneas no clock; operações de disco são representadas explicitamente por E/S, portanto cache e journal são medidos por acessos e recuperação, não por redução de latência simulada.
+
+\section{Metodologia experimental}
+A interface CLI valida JSON externo, configura parâmetros e gera log, métricas JSON e, opcionalmente, replay HTML. Cada linha de log contém clock, tipo de evento, entidades e descrição. O painel mostra Gantt da CPU, estados, fila de prontos, molduras, filas dos dispositivos e registros de eventos. A reprodução altera apenas a visualização dos snapshots capturados e não o modelo.
+
+\subsection{Métricas}
+Para a thread $i$, sejam $A_i$ chegada, $F_i$ término e $D_i$ primeiro despacho. O tempo de retorno é $T_i=F_i-A_i$, o de resposta $R_i=D_i-A_i$ e a espera $W_i$ é a soma dos intervalos em READY. São apresentados também valores por processo; sua espera corresponde ao estado agregado READY, não à soma das threads. As médias experimentais são por thread. Considerando $H$ o clock do último evento (incluindo E/S assíncrona pendente), $C$ a soma de CPU útil, $K$ a quantidade de despachos, $s$ o custo de cada troca e $N$ os processos concluídos:
+\begin{equation}
+ U_{\mathrm{CPU}}=\frac{C}{H},\quad U_{\mathrm{ctx}}=\frac{Ks}{H},\quad X=\frac{N}{H}.
+\end{equation}
+A ociosidade é $H-C-Ks$. Para o dispositivo $j$, a utilização é seu tempo ocupado dividido por $H$. A taxa de faltas é $f/(f+h)$, com $f$ faltas e $h$ acertos. Razões sem denominador positivo são registradas como zero. O log conserva a ordem dos eventos e os relatórios guardam tempos individuais, permitindo conferência manual.
+
+\subsection{Cargas e protocolo}
+As cargas fixas são versionadas em JSON. A carga CPU-bound contém cinco processos com chegadas 0, 1, 2, 3 e 5, prioridades 4, 1, 2, 0 e 3, e surtos de 18, 4, 9, 3 e 12 unidades, respectivamente. A carga I/O-bound contém três processos, quatro requisições de bloco e duas de caractere; a mista integra três processos e quatro threads, memória e arquivos. As cargas menores testam casos manualmente conferíveis.
+
+O script \texttt{scripts/experiments.py} executa 23 configurações em nove grupos, com semente registrada 42. Não há aleatoriedade nas cargas fornecidas, de modo que uma repetição sob configuração idêntica produz o mesmo traço. Os parâmetros-base são quantum 3, custo de contexto 1, página de 64 bytes, três molduras, falta de página de quatro unidades, disco com 100 trilhas (cabeça em 50, tempo-base 5 e custo por trilha 1), caractere com tempo 3, bloco de arquivo de 16 bytes, cache e journal desativados. As comparações E1--E8 variam exclusivamente o parâmetro indicado; E9 é demonstração integrada, não comparação causal. Os resultados originais vêm de execuções reais em Python 3.13.5; a auditoria posterior usou Python 3.14.6 e pytest 9.1.1, preservando os resultados.
+
+\section{Resultados e discussão}
+\subsection{E1 e E2: políticas e quantum de CPU}
+A Tabela~\ref{tab:cpu} apresenta as médias em unidades lógicas e a utilização útil, mantendo a mesma carga de 46 unidades de CPU. FCFS executa primeiro o processo de 18 unidades, o que prolonga a espera dos curtos. Prioridades reduz a espera média de 21,8 para 11,8, porque os surtos curtos possuem prioridade maior nesta carga. RR com quantum 3 diminui a resposta média para 7,6, mas eleva o número de despachos de 5 para 16 e o clock final de 51 para 62.
+
+\begin{table}[!t]
+\caption{E1: comparação de escalonadores (CPU-bound).}
+\label{tab:cpu}\centering
+\begin{tabular}{lrrr}\toprule
+Métrica & FCFS & RR (3) & Prior.\\\midrule
+Clock final & 51 & 62 & 51\\
+Espera média & 21,8 & 29,4 & 11,8\\
+Resposta média & 21,8 & 7,6 & 11,8\\
+Retorno médio & 31,0 & 38,6 & 21,0\\
+Trocas / custo total & 5/5 & 16/16 & 5/5\\
+CPU útil (\%) & 90,2 & 74,2 & 90,2\\
+Throughput & 0,0980 & 0,0806 & 0,0980\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!t]
+\caption{E2: efeito do quantum no Round Robin.}
+\label{tab:quantum}\centering
+\begin{tabular}{rrrrrr}\toprule
+$q$ & Clock & Espera & Resposta & Trocas & CPU (\%)\\\midrule
+1 & 92 & 49,0 & 4,0 & 46 & 50,0\\
+3 & 62 & 29,4 & 7,6 & 16 & 74,2\\
+8 & 55 & 27,6 & 13,4 & 9 & 83,6\\\bottomrule
+\end{tabular}
+\end{table}
+
+Na Tabela~\ref{tab:quantum}, o quantum 1 apresenta a menor resposta (4,0), mas consome metade do horizonte em trocas. O quantum 8 melhora a eficiência para 83,6\%, ao custo de resposta média de 13,4. Logo, o quantum representa um compromisso entre responsividade e sobrecarga. A classificação de prioridades como superior em espera é específica à combinação de chegadas, prioridades e surtos escolhida; não implica superioridade universal.
+
+\subsection{E3 e E4: quantidade de molduras e substituição}
+O traço \texttt{memory\_trace.json} usa uma thread e 16 referências às páginas $0,1,2,0,3,0,1,2,3,0,1,2,0,3,0,1$, intercaladas com unidades de CPU. A Tabela~\ref{tab:mem} apresenta os resultados. FIFO com duas e três molduras apresenta 14 faltas em ambos os casos. Aumentar para quatro molduras acomoda todas as páginas referenciadas, reduzindo para quatro faltas compulsórias e eliminando substituições. Com três molduras, LRU reduz duas faltas por preservar páginas recentemente acessadas; Clock coincide com FIFO neste traço. O clock diminui de 88 para 78 com LRU, refletindo dois atendimentos a menos e duas retomadas a menos, de cinco unidades cada.
+
+\begin{table}[!t]
+\caption{E3--E4: memória (16 referências por execução).}
+\label{tab:mem}\centering
+\begin{tabular}{llrrrr}\toprule
+Política & Mold. & Faltas & Taxa (\%) & Subst. & Clock\\\midrule
+FIFO & 2 & 14 & 87,5 & 12 & 88\\
+FIFO & 3 & 14 & 87,5 & 11 & 88\\
+FIFO & 4 & 4 & 25,0 & 0 & 38\\
+LRU & 3 & 12 & 75,0 & 9 & 78\\
+Clock & 3 & 14 & 87,5 & 11 & 88\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{E5: envelhecimento de prioridades}
+A carga \texttt{aging\_trace.json} combina um processo inicial de prioridade 0 e surto de 10, uma tarefa de prioridade 6 e surto de 2, ambos com chegada 0, e oito processos de prioridade 0 com surtos de 5 e chegadas espaçadas de seis unidades (a primeira em 1). O aging usa intervalo 3. A espera da tarefa de baixa prioridade cai de 60 para 30 unidades; a espera média cai de 14,9 para 13,4 e o clock final permanece 62 em ambas as políticas. A promoção dinâmica antecipa a tarefa antiga sem acrescentar despachos. O resultado demonstra mitigação da espera prolongada nesta carga finita, não uma prova geral de ausência de inanição.
+
+\subsection{E6: escalonamento de disco}
+A carga \texttt{disk\_trace.json} envia oito requisições não bloqueantes nas trilhas 55, 95, 10, 80, 15, 65, 5 e 75, após uma unidade de CPU. A primeira é atendida imediatamente; as demais disputam a fila. A Tabela~\ref{tab:disk} mostra a distância total e o tempo médio de espera das requisições. SSTF e SCAN agrupam solicitações por proximidade/direção, evitando saltos repetidos entre extremos. SCAN inclui deslocamento até a trilha 99 antes de inverter; nesta carga, sua distância supera ligeiramente a de SSTF. Como a CPU termina antes da drenagem, o clock final reflete a conclusão das requisições assíncronas. Não se conclui que SSTF seja sempre mais justo: ele pode postergar trilhas afastadas sob chegadas contínuas.
+
+\begin{table}[!t]
+\caption{E6: políticas de disco, mesma sequência de requisições.}
+\label{tab:disk}\centering
+\begin{tabular}{lrrr}\toprule
+Política & Distância (trilhas) & Espera média & Clock\\\midrule
+FCFS & 445 & 184,4 & 487\\
+SSTF & 135 & 64,4 & 177\\
+SCAN & 143 & 66,4 & 185\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{E7 e E8: cache e journal}
+A carga de arquivos escreve 36 bytes em três blocos de 16 bytes e realiza três leituras completas com novas aberturas. Sem cache, ocorrem nove acessos aos blocos. Com cache de quatro entradas, a primeira leitura causa três misses e as duas seguintes seis hits, taxa de acerto de 66,7\%. Como o cache não adiciona custo lógico de leitura, não há diferença no clock final (3). O resultado demonstra redução de acessos ao armazenamento simulado, sem afirmar ganho temporal não modelado.
+
+O journal desativado não registra commits. Habilitado, registra três transações (diretório, arquivo e escrita). Após a execução, injeta-se um registro de redo sem commit e executa-se a recuperação a partir da imagem inicial. A comparação estrutural de raiz e blocos recuperados com a imagem antes da falha retorna verdadeira: somente transações confirmadas são reaplicadas. A unidade de teste adicional valida que uma escrita sem espaço não altera a imagem nem registra commit. Não se trata de teste de falha física: as pós-imagens e os registros residem na memória do simulador.
+
+\subsection{E9: integração e interface gráfica}
+Na carga mista com RR, LRU, SSTF, cache e journal habilitados, o horizonte é 79, com 32 unidades de CPU útil (40,5\%), 21 de sobrecarga (26,6\%) e 26 de ociosidade (32,9\%). Há sete faltas em oito referências, duas substituições, dois serviços de bloco (45 trilhas de deslocamento) e dois de caractere. A utilização do bloco é 69,6\%, e a do caractere, 7,6\%. A execução produz três commits e nenhum erro de arquivos; o replay do journal preserva a imagem. Na carga I/O-bound padrão, com custo de contexto 1, o horizonte é 159, CPU útil de 9 unidades (5,7\%) e utilização de disco de 97,5\%, evidenciando a diferença entre os gargalos. A interface gráfica reproduz estados, intervalos de CPU, filas e molduras do traço misto; sua interação foi verificada em Chromium headless com navegação, reprodução e filtro de eventos.
+
+\subsection{Terminal interativo e execução incremental}
+A interface em terminal permite construir e exportar cargas, executar um evento por vez ou avançar até um instante, inspecionando processos, memória, filas e métricas parciais. O mecanismo incremental compartilha a fila determinística e os tratadores do modo batch; a comparação automatizada verificou registros, snapshots e métricas finais equivalentes para a carga mista. Operações de arquivos interativas são eventos no clock atual e usam um PCB de sessão, descritores, permissões, cache e journal do simulador. A carga JSON exportada não inclui os comandos de arquivo da sessão. Antes de iniciar a carga, consultas e operações de arquivos não processam seus eventos e os recursos da sessão são preservados durante a configuração. Após usar arquivos, mudanças de geometria, cache ou journal exigem reset, que descarta os recursos da sessão. A interface HTML representa apenas um replay de histórico parcial ou concluído, sem controle ao vivo. A reprodução dos 23 experimentos manteve a tabela de resultados anterior.
+
+\section{Validação e limitações}
+A suíte de 90 testes automatizados cobre clock, fila de eventos, transições, ordenação, quantum, métricas, tradução, faltas e políticas de páginas, interrupções bloqueantes e não bloqueantes, descritores, permissões, cache, journal, entradas inválidas e integração das três classes de carga. O teste de regressão da MA1 reproduziu términos em 4, 6 e 7 com FCFS e custo zero. A carga de verificação de memória com uma moldura e tempo de falta 2 produziu quatro referências, três faltas, duas substituições e clock 8. A verificação de E/S com duas threads produziu duas interrupções e clock 7. O cenário de arquivos registrou uma leitura inválida após fechamento, conforme planejado. Testes repetiram a carga mista com combinações de políticas para verificar determinismo e conservação de tempo. Os testes automatizados e experimentos foram executados; os arquivos de entrada, configuração, logs e métricas permitem reprodução.
+
+O modelo possui uma CPU, não representa paralelismo real, TLB, páginas sujas, proteção por usuário ou grupo, sincronização de usuário ou persistência física. O espaço virtual é esparso e o paginador é independente da fila de disco. Operações de memória com acerto e de arquivo são instantâneas, exceto por bloqueios explicitamente definidos. O journal de pós-imagem completa possui custo espacial elevado e não modela flush, checkpoints ou falhas físicas. A interface guarda snapshots completos, adequados a cargas pequenas; para cargas grandes, a CLI sem replay evita esse armazenamento adicional. Os resultados são dependentes das cargas fixas e dos parâmetros, e não pretendem representar desempenho de hardware real.
+
+\balance
+\section{Conclusão}
+A extensão da MA1 integra os mecanismos obrigatórios e as cinco categorias opcionais em uma arquitetura controlada por eventos discretos. Os experimentos destacam o impacto da política de CPU na resposta e sobrecarga, da capacidade e substituição de memória nas faltas, e da seleção de disco no deslocamento. O aging favorece a tarefa de baixa prioridade no cenário estudado; cache e journal demonstram, respectivamente, reutilização de blocos e recuperação lógica. A separação entre mecanismo e política, as cargas externas, os registros e os testes tornam o modelo adequado ao estudo comparativo e à demonstração das consequências das decisões de projeto.
+
+\section*{Ferramentas de apoio}
+ChatGPT e Codex auxiliaram o desenvolvimento, a revisão e a documentação, incluindo testes e análise dos experimentos. A revisão humana, compreensão integral do código e declaração do uso de ferramentas de apoio pelos integrantes são necessárias antes da submissão, conforme \cite{spec}. O artigo utiliza IEEEtran em modo conferência.
+
+\begin{thebibliography}{00}
+\bibitem{ostep} R. H. Arpaci-Dusseau e A. C. Arpaci-Dusseau, \emph{Operating Systems: Three Easy Pieces}, versão 1.10. Arpaci-Dusseau Books, nov. 2023. [Online]. Disponível: \url{https://pages.cs.wisc.edu/~remzi/OSTEP/}
+\bibitem{spec} M. A. Dias, ``Especificação do trabalho prático: simulador didático de sistemas operacionais,'' material da disciplina de Sistemas Operacionais, documento fornecido.
+\bibitem{ma1} I. L. Eigenheer e S. P. Costa, ``Entrega MA1: simulador didático de sistemas operacionais --- arquitetura, UML preliminar e relatório de progresso,'' relatório intermediário fornecido.
+\bibitem{repo} I. L. Eigenheer e S. P. Costa, ``Sistemas operacionais,'' repositório-base da MA1. [Online]. Disponível: \url{https://github.com/IEigenheer/sistemas-operacionais}
+\end{thebibliography}
+\end{document}

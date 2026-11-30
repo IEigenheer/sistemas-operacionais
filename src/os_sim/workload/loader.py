@@ -1,110 +1,130 @@
 import json
 from pathlib import Path
-from typing import Any
-
-from os_sim.domain.process import Process
-from os_sim.domain.thread import Thread
+from os_sim.domain import Process, Thread, Operation, OperationType
 
 
 class WorkloadValidationError(ValueError):
-    """Raised when a workload JSON does not match the MA1 schema."""
+    pass
 
 
 class WorkloadLoader:
-    def load(self, path: str | Path) -> list[Process]:
-        workload_path = Path(path)
+    def load(self, path):
         try:
-            text = workload_path.read_text(encoding="utf-8")
-        except OSError as exc:
-            raise WorkloadValidationError(
-                f"cannot read workload '{workload_path}': {exc.strerror or exc}"
-            ) from exc
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise WorkloadValidationError(
-                f"invalid JSON in '{workload_path}': line {exc.lineno} column {exc.colno}"
-            ) from exc
+            data = json.loads(Path(path).read_text(encoding='utf-8'))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise WorkloadValidationError(f'cannot load {path}: {exc}') from exc
         return self._build_processes(data)
 
-    def _build_processes(self, data: Any) -> list[Process]:
-        root = self._object(data, "root")
-        raw_processes = root.get("processes")
-        if not isinstance(raw_processes, list) or not raw_processes:
-            raise WorkloadValidationError("'processes' must be a non-empty list")
-        processes: list[Process] = []
-        process_ids: set[str] = set()
-        thread_ids: set[str] = set()
-        for index, raw_process in enumerate(raw_processes):
-            path = f"processes[{index}]"
-            obj = self._object(raw_process, path)
-            process_id = self._string(obj, "id", path)
-            if process_id in process_ids:
-                raise WorkloadValidationError(f"{path}.id: duplicate process ID '{process_id}'")
-            process_ids.add(process_id)
-            arrival_time = self._integer(obj, "arrival_time", path)
-            if arrival_time < 0:
-                raise WorkloadValidationError(f"{path}.arrival_time: must be non-negative")
-            priority = self._integer(obj, "priority", path)
-            raw_threads = obj.get("threads")
-            if not isinstance(raw_threads, list) or not raw_threads:
-                raise WorkloadValidationError(f"{path}.threads: must be a non-empty list")
-            threads: list[Thread] = []
-            local_thread_ids: set[str] = set()
-            for thread_index, raw_thread in enumerate(raw_threads):
-                thread_path = f"{path}.threads[{thread_index}]"
-                thread_obj = self._object(raw_thread, thread_path)
-                thread_id = self._string(thread_obj, "id", thread_path)
-                if thread_id in local_thread_ids:
-                    raise WorkloadValidationError(
-                        f"{thread_path}.id: duplicate thread ID within process"
-                    )
-                if thread_id in thread_ids:
-                    raise WorkloadValidationError(
-                        f"{thread_path}.id: duplicate thread ID in workload"
-                    )
-                local_thread_ids.add(thread_id)
-                thread_ids.add(thread_id)
-                raw_bursts = thread_obj.get("bursts")
-                if not isinstance(raw_bursts, list) or not raw_bursts:
-                    raise WorkloadValidationError(
-                        f"{thread_path}.bursts: must be a non-empty list"
-                    )
-                durations: list[int] = []
-                for burst_index, raw_burst in enumerate(raw_bursts):
-                    burst_path = f"{thread_path}.bursts[{burst_index}]"
-                    burst_obj = self._object(raw_burst, burst_path)
-                    burst_type = burst_obj.get("type")
-                    if burst_type != "CPU":
-                        raise WorkloadValidationError(
-                            f"{burst_path}.type: only 'CPU' is supported in MA1"
-                        )
-                    duration = self._integer(burst_obj, "duration", burst_path)
-                    if duration <= 0:
-                        raise WorkloadValidationError(
-                            f"{burst_path}.duration: must be positive"
-                        )
-                    durations.append(duration)
-                threads.append(Thread(thread_id, process_id, durations))
-            processes.append(Process(process_id, arrival_time, priority, threads, arrival_time))
-        return processes
-
     @staticmethod
-    def _object(value: Any, path: str) -> dict[str, Any]:
+    def _object(value, loc):
         if not isinstance(value, dict):
-            raise WorkloadValidationError(f"{path}: must be an object")
+            raise WorkloadValidationError(f'{loc}: expected object')
         return value
 
     @staticmethod
-    def _string(obj: dict[str, Any], key: str, path: str) -> str:
+    def _string(obj, key, loc):
         value = obj.get(key)
         if not isinstance(value, str) or not value.strip():
-            raise WorkloadValidationError(f"{path}.{key}: required non-empty string")
+            raise WorkloadValidationError(f'{loc}.{key}: expected non-empty string')
         return value
 
     @staticmethod
-    def _integer(obj: dict[str, Any], key: str, path: str) -> int:
+    def _integer(obj, key, loc, minimum=None):
         value = obj.get(key)
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise WorkloadValidationError(f"{path}.{key}: required integer")
+        if type(value) is not int or minimum is not None and value < minimum:
+            raise WorkloadValidationError(f'{loc}.{key}: expected integer' + (f' >= {minimum}' if minimum is not None else ''))
         return value
+
+    @staticmethod
+    def _list(obj, key, loc):
+        value = obj.get(key)
+        if not isinstance(value, list) or not value:
+            raise WorkloadValidationError(f'{loc}.{key}: expected non-empty list')
+        return value
+
+    @staticmethod
+    def _keys(obj, allowed, loc):
+        extra = set(obj) - set(allowed)
+        if extra:
+            raise WorkloadValidationError(f'{loc}: unknown fields {sorted(extra)}')
+
+    def _operation(self, raw, loc):
+        obj = self._object(raw, loc)
+        try:
+            kind = OperationType(obj.get('type'))
+        except (ValueError, TypeError) as exc:
+            raise WorkloadValidationError(f'{loc}.type: expected CPU, MEM, IO or FS') from exc
+        if kind is OperationType.CPU:
+            self._keys(obj, ('type', 'duration'), loc)
+            return Operation(kind, duration=self._integer(obj, 'duration', loc, 1))
+        if kind is OperationType.MEM:
+            self._keys(obj, ('type', 'address'), loc)
+            return Operation(kind, address=self._integer(obj, 'address', loc, 0))
+        if kind is OperationType.IO:
+            self._keys(obj, ('type', 'device', 'blocking', 'track'), loc)
+            device = self._string(obj, 'device', loc)
+            blocking = obj.get('blocking', True)
+            if device not in ('block', 'char') or type(blocking) is not bool:
+                raise WorkloadValidationError(f'{loc}: invalid device or blocking flag')
+            track = self._integer(obj, 'track', loc, 0) if 'track' in obj else 0
+            if device == 'char' and 'track' in obj:
+                raise WorkloadValidationError(f'{loc}: char has no track')
+            return Operation(kind, device=device, blocking=blocking, track=track)
+        action = self._string(obj, 'action', loc)
+        fields = {'create': ('path', 'permissions'), 'mkdir': ('path', 'permissions'),
+                  'open': ('path', 'mode', 'fd'), 'read': ('fd', 'size'), 'write': ('fd', 'data'),
+                  'close': ('fd',), 'remove': ('path',), 'list': ('path',)}
+        if action not in fields:
+            raise WorkloadValidationError(f'{loc}: invalid FS action')
+        self._keys(obj, ('type', 'action', *fields[action]), loc)
+        args = {'action': action}
+        for key in ('path', 'fd'):
+            if key in fields[action]:
+                args[key] = self._string(obj, key, loc)
+        if 'path' in args and (not args['path'].startswith('/') or any(p in ('.', '..') for p in args['path'].split('/'))):
+            raise WorkloadValidationError(f'{loc}.path: expected absolute path without . or ..')
+        if 'permissions' in fields[action]:
+            args['permissions'] = obj.get('permissions', 'rw')
+            if args['permissions'] not in ('r', 'w', 'rw', ''):
+                raise WorkloadValidationError(f'{loc}: invalid permissions')
+        if 'mode' in fields[action]:
+            args['mode'] = obj.get('mode', 'r')
+            if args['mode'] not in ('r', 'w', 'rw'):
+                raise WorkloadValidationError(f'{loc}: invalid mode')
+        if action == 'read':
+            args['size'] = self._integer(obj, 'size', loc, 0) if 'size' in obj else 0
+        if action == 'write':
+            args['data'] = obj.get('data')
+            if not isinstance(args['data'], str):
+                raise WorkloadValidationError(f'{loc}.data: expected string')
+        return Operation(kind, **args)
+
+    def _build_processes(self, data):
+        root = self._object(data, 'root')
+        self._keys(root, ('processes',), 'root')
+        processes, pids, tids = [], set(), set()
+        for i, raw in enumerate(self._list(root, 'processes', 'root')):
+            loc = f'processes[{i}]'
+            obj = self._object(raw, loc)
+            self._keys(obj, ('id', 'arrival_time', 'priority', 'threads'), loc)
+            pid = self._string(obj, 'id', loc)
+            if pid in pids:
+                raise WorkloadValidationError(f'{loc}: duplicate process ID')
+            pids.add(pid)
+            arrival = self._integer(obj, 'arrival_time', loc, 0)
+            priority = self._integer(obj, 'priority', loc)
+            threads = []
+            for j, raw_thread in enumerate(self._list(obj, 'threads', loc)):
+                tl = f'{loc}.threads[{j}]'
+                tr = self._object(raw_thread, tl)
+                self._keys(tr, ('id', 'bursts'), tl)
+                tid = self._string(tr, 'id', tl)
+                if tid in tids:
+                    raise WorkloadValidationError(f'{tl}: duplicate thread ID')
+                tids.add(tid)
+                ops = [self._operation(b, f'{tl}.bursts[{k}]') for k, b in enumerate(self._list(tr, 'bursts', tl))]
+                if not any(op.kind is OperationType.CPU for op in ops):
+                    raise WorkloadValidationError(f'{tl}: needs at least one CPU burst')
+                threads.append(Thread(tid, pid, ops))
+            processes.append(Process(pid, arrival, priority, threads, arrival))
+        return processes

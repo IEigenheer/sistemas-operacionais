@@ -1,0 +1,110 @@
+{
+  "processes": [
+    {
+      "id": "P1",
+      "arrival_time": 0,
+      "priority": 2,
+      "threads": [
+        {
+          "id": "T1",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": true,
+              "track": 60
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "IO",
+              "device": "char",
+              "blocking": true
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "arrival_time": 0,
+      "priority": 1,
+      "threads": [
+        {
+          "id": "T2",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": true,
+              "track": 20
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": true,
+              "track": 75
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "arrival_time": 1,
+      "priority": 3,
+      "threads": [
+        {
+          "id": "T3",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "IO",
+              "device": "char",
+              "blocking": true
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": true,
+              "track": 90
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

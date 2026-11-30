@@ -8,6 +8,7 @@ from .base import SchedulingPolicy
 
 class FCFSPolicy(SchedulingPolicy):
     """Fila FIFO não preemptiva de threads prontas."""
+    name = "fcfs"
 
     def __init__(self) -> None:
         self._ready_queue: deque[Thread] = deque()
@@ -27,3 +28,6 @@ class FCFSPolicy(SchedulingPolicy):
 
     def __len__(self) -> int:
         return len(self._ready_queue)
+
+    def waiting(self):
+        return tuple(self._ready_queue)

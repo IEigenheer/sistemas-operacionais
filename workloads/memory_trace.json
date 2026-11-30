@@ -1,0 +1,148 @@
+{
+  "processes": [
+    {
+      "id": "P1",
+      "arrival_time": 0,
+      "priority": 1,
+      "threads": [
+        {
+          "id": "T1",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 67
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 131
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 195
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 67
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 131
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 195
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 67
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 131
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 195
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            },
+            {
+              "type": "MEM",
+              "address": 67
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "processes": [
+    {
+      "id": "P1",
+      "arrival_time": 0,
+      "priority": 2,
+      "threads": [
+        {
+          "id": "T1",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 2
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "FS",
+              "action": "mkdir",
+              "path": "/dados"
+            },
+            {
+              "type": "FS",
+              "action": "create",
+              "path": "/dados/a.txt"
+            },
+            {
+              "type": "FS",
+              "action": "open",
+              "path": "/dados/a.txt",
+              "mode": "rw",
+              "fd": "a"
+            },
+            {
+              "type": "FS",
+              "action": "write",
+              "fd": "a",
+              "data": "Simulacao de sistemas operacionais."
+            },
+            {
+              "type": "FS",
+              "action": "close",
+              "fd": "a"
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": true,
+              "track": 60
+            },
+            {
+              "type": "CPU",
+              "duration": 3
+            },
+            {
+              "type": "FS",
+              "action": "open",
+              "path": "/dados/a.txt",
+              "fd": "a"
+            },
+            {
+              "type": "FS",
+              "action": "read",
+              "fd": "a"
+            },
+            {
+              "type": "FS",
+              "action": "close",
+              "fd": "a"
+            },
+            {
+              "type": "MEM",
+              "address": 67
+            },
+            {
+              "type": "CPU",
+              "duration": 2
+            }
+          ]
+        },
+        {
+          "id": "T2",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 3
+            },
+            {
+              "type": "MEM",
+              "address": 131
+            },
+            {
+              "type": "IO",
+              "device": "char",
+              "blocking": false
+            },
+            {
+              "type": "CPU",
+              "duration": 5
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "arrival_time": 1,
+      "priority": 1,
+      "threads": [
+        {
+          "id": "T3",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 3
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "IO",
+              "device": "char",
+              "blocking": true
+            },
+            {
+              "type": "MEM",
+              "address": 67
+            },
+            {
+              "type": "CPU",
+              "duration": 4
+            },
+            {
+              "type": "MEM",
+              "address": 131
+            },
+            {
+              "type": "CPU",
+              "duration": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "arrival_time": 3,
+      "priority": 3,
+      "threads": [
+        {
+          "id": "T4",
+          "bursts": [
+            {
+              "type": "CPU",
+              "duration": 6
+            },
+            {
+              "type": "IO",
+              "device": "block",
+              "blocking": true,
+              "track": 25
+            },
+            {
+              "type": "MEM",
+              "address": 3
+            },
+            {
+              "type": "CPU",
+              "duration": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

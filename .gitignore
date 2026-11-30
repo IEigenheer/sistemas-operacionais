@@ -16,9 +16,14 @@ results/
 *.out
 # PDFs de entrada e materiais temporários
 SPEC.md
+Trabalho SO.pdf
 tasks/
 /sistemas-operacionais-final/
 /Simulador_SO_Entrega_Final.zip
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+# Alternativas locais de diagrama, não usadas pela entrega
+docs/DIAGRAMA_CLASSES_ORGANIZADO*.svg

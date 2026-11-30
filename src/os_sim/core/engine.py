@@ -1,7 +1,10 @@
 """Central discrete-event coordination. All simulation time is logical."""
 from dataclasses import asdict, replace
 from collections.abc import Iterable
+from types import SimpleNamespace
+from os_sim.domain.pcb import PCB
 import json
+from copy import copy, deepcopy
 
 from os_sim.config import Config
 from os_sim.domain import Process, State, Thread, OperationType
@@ -17,9 +20,9 @@ from .event_queue import EventQueue
 
 class SimulationEngine:
     def __init__(self, processes: Iterable[Process], scheduler: SchedulingPolicy | None = None,
-                 config: Config | None = None, capture=False):
+                 config: Config | None = None, capture=False, allow_empty=False):
         items = list(processes)
-        if not items or any(not isinstance(p, Process) for p in items):
+        if (not items and not allow_empty) or any(not isinstance(p, Process) for p in items):
             raise ValueError('simulation requires Process objects')
         if len({p.process_id for p in items}) != len(items):
             raise ValueError('duplicate process IDs')
@@ -46,6 +49,12 @@ class SimulationEngine:
         self._records = []
         self._io_id = 0
         self._ran = False
+        self._finished = False
+        session_id = "<session>"
+        while session_id in self._processes:
+            session_id += "_"
+        self.session_pcb = PCB(session_id, 0, 0, 0)
+        self._session_result = None
         self.capture = capture
         self.snapshots = []
         self.cpu_intervals = []
@@ -281,8 +290,8 @@ class SimulationEngine:
             self._ready(t, 'IO interrupt')
         self._start_io(d)
 
-    def _file(self, t, op):
-        pcb = self._processes[t.process_id].pcb
+    def _file(self, t, op, session=False):
+        pcb = self.session_pcb if session else self._processes[t.process_id].pcb
         action = op.action
         before_hits, before_misses = self.fs.cache.hits, self.fs.cache.misses
         journal_count = len(self.fs.journal.records) if self.fs.journal else 0
@@ -309,14 +318,23 @@ class SimulationEngine:
                 self._record(E.FS_CACHE, t, description=f'hits={self.fs.cache.hits-before_hits} misses={self.fs.cache.misses-before_misses}')
             if self.fs.journal and len(self.fs.journal.records) > journal_count:
                 self._record(E.FS_JOURNAL_COMMIT, t, description=f'tx={self.fs.journal.records[-1][0]} action={action}')
+            return result
         except FileSystemError as exc:
             self.fs.errors += 1
             t.tcb.file_results[str(t.tcb.instruction_index)] = f'ERROR: {exc}'
             self._record(E.FS_ERROR, t, description=f'{action}: {exc}')
+            if session:
+                raise
 
     def _handle(self, event):
         t = self._threads.get((event.process_id, event.thread_id))
-        if event.type is E.PROCESS_ARRIVAL:
+        if event.type is E.INTERACTIVE_FS:
+            t = SimpleNamespace(process_id=self.session_pcb.process_id, thread_id=None, tcb=SimpleNamespace(file_results={}, instruction_index=0))
+            try:
+                self._session_result = (self._file(t, event.payload['operation'], session=True), None)
+            except FileSystemError as exc:
+                self._session_result = (None, exc)
+        elif event.type is E.PROCESS_ARRIVAL:
             self._arrive(self._processes[event.process_id])
         elif event.type is E.CONTEXT_END:
             self._dispatch()
@@ -334,7 +352,13 @@ class SimulationEngine:
             return
         label = lambda t: f'{t.process_id}/{t.thread_id}'
         req = lambda r: f'{r.process_id}/{r.thread_id}' if r else None
+        report = self.report()
         self.snapshots.append({'time': self.clock.now, 'record_count': len(self._records),
+            'summary': {'cpu_utilization': report['cpu_utilization'],
+                        'context_switches': report['context_switches'],
+                        'page_faults': report['memory']['faults'],
+                        'disk_distance': report['devices']['block']['distance'],
+                        'cache_hits': report['files']['cache_hits']},
             'cpu': label(self._current_thread) if self._current_thread else 'context' if self._switching else 'idle',
             'threads': {label(t): t.state.value for t in self._threads.values()},
             'ready': [label(t) for t in self.scheduler.waiting()],
@@ -343,25 +367,94 @@ class SimulationEngine:
             'devices': {name: {'active': req(d.active), 'queue': [req(r) for r in d.queue],
                                'head': d.head if name == 'block' else None} for name, d in self.devices.items()}})
 
-    def run(self):
-        if self._ran:
-            raise RuntimeError('engine is single-use')
-        self._ran = True
-        self._record(E.CONFIG, description=json.dumps(asdict(self.config), sort_keys=True))
-        self._snapshot()
-        while not self.events.is_empty():
-            event = self.events.pop_next()
-            self.clock.advance_to(event.time)
-            self.scheduler.set_time(self.clock.now)
-            self._handle(event)
-            # Give all previously scheduled same-time events a chance before choosing a thread.
-            nxt = self.events.peek()
-            if nxt is None or nxt.time != self.clock.now:
-                self._dispatch_if_possible()
+    def _start(self):
+        if not self._ran:
+            self._ran = True
+            self._record(E.CONFIG, description=json.dumps(asdict(self.config), sort_keys=True))
             self._snapshot()
+
+    @property
+    def finished(self):
+        return self._finished
+
+    def step(self):
+        self._start()
+        if self.events.is_empty():
+            self._finish()
+            return None
+        event = self.events.pop_next()
+        self.clock.advance_to(event.time)
+        self.scheduler.set_time(self.clock.now)
+        self._handle(event)
+        nxt = self.events.peek()
+        if nxt is None or nxt.time != self.clock.now:
+            self._dispatch_if_possible()
+        self._snapshot()
+        if self.events.is_empty():
+            self._finish()
+        return event
+
+    def _finish(self):
         if any(p.state is not State.TERMINATED for p in self.processes):
             raise RuntimeError('simulation ended with unfinished processes')
+        self._finished = True
+
+    def until(self, time):
+        if type(time) is not int or time < self.clock.now:
+            raise ValueError('target must be an integer at or after the current clock')
+        self._start()
+        while self.events.peek() is not None and self.events.peek().time <= time:
+            self.step()
+        return self.report()
+
+    def interactive_file(self, operation):
+        if not self._ran:
+            # Preparation events must not consume scheduled workload arrivals.
+            preparation = EventQueue()
+            event = preparation.schedule(self.clock.now, E.INTERACTIVE_FS, payload={'operation': operation})
+            self._session_result = None
+            self._handle(event)
+            self._snapshot()
+            result, error = self._session_result
+            if error:
+                raise error
+            return result
+        self._start()
+        event = self.events.schedule(self.clock.now, E.INTERACTIVE_FS, payload={'operation': operation})
+        self._session_result = None
+        while self._session_result is None:
+            self.step()
+        result, error = self._session_result
+        if error:
+            raise error
+        return result
+
+    def run(self):
+        if self._finished:
+            raise RuntimeError('engine is single-use')
+        self._start()
+        while not self.events.is_empty():
+            self.step()
+        if not self._finished:
+            self._finish()
         return self.report()
 
     def report(self):
-        return self.metrics.report(self.clock.now, self.memory, self.devices, self.fs)
+        if self._finished:
+            return self.metrics.report(self.clock.now, self.memory, self.devices, self.fs)
+        metrics = deepcopy(self.metrics)
+        devices = {name: copy(device) for name, device in self.devices.items()}
+        for device in devices.values():
+            if device.finish_at is not None:
+                device.busy_time -= max(0, device.finish_at - self.clock.now)
+        for item in self.events._items:
+            event = item.event
+            if event.type is E.CONTEXT_END and self._switching:
+                metrics.context_time -= max(0, event.time - self.clock.now)
+            if event.type in (E.CPU_BURST_COMPLETE, E.QUANTUM_EXPIRED) and self._current_thread:
+                elapsed = event.payload['duration'] - (event.time - self.clock.now)
+                elapsed = max(0, elapsed)
+                metrics.cpu_time += elapsed
+                metrics.threads[(event.process_id, event.thread_id)].cpu += elapsed
+                metrics.processes[event.process_id].cpu += elapsed
+        return metrics.report(self.clock.now, self.memory, devices, self.fs, partial=True)

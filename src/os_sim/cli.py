@@ -10,7 +10,9 @@ from .workload import WorkloadLoader
 
 def build_parser():
     parser = argparse.ArgumentParser(description='Simulador didatico de SO')
-    parser.add_argument('--workload', required=True, help='JSON da carga')
+    parser.add_argument('--workload', help='JSON da carga')
+    parser.add_argument('--interactive', action='store_true', help='terminal interativo')
+    parser.add_argument('--no-open', action='store_true', help='nao abre o navegador')
     defaults = Config()
     choices = {'scheduler': ['fcfs','rr','priority','aging'], 'page_policy': ['fifo','lru','clock'],
                'disk_policy': ['fcfs','sstf','scan']}
@@ -33,6 +35,11 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         c = Config(**{key: getattr(args, key) for key in asdict(Config())})
+        if args.interactive:
+            from .interactive import InteractiveShell
+            return InteractiveShell(config=c, workload=args.workload, no_open=args.no_open).cmdloop() or 0
+        if not args.workload:
+            raise ValueError('--workload is required unless --interactive is used')
         engine = SimulationEngine(WorkloadLoader().load(args.workload), config=c, capture=args.html is not None)
         report = engine.run()
         records = [asdict(r) for r in engine.get_records()]
@@ -49,12 +56,18 @@ def main(argv=None):
         if args.html:
             from .viewer import export_html
             export_html(engine, args.html)
+            if not args.no_open:
+                import webbrowser
+                if not webbrowser.open(args.html.resolve().as_uri()):
+                    print('aviso: navegador nao disponivel', file=sys.stderr)
         print(f'scheduler={c.scheduler} workload={args.workload}')
         if not args.quiet:
             for r in engine.get_records():
                 p = f' process={r.process_id}' if r.process_id is not None else ''
                 t = f' thread={r.thread_id}' if r.thread_id is not None else ''
                 print(f'[t={r.time}] {r.event_type.value}{p}{t} | {r.description}')
+        for path in outputs:
+            print(f'arquivo gerado: {path}')
         print(f'final_clock={engine.clock.now}')
         print(json.dumps(report, indent=2, ensure_ascii=False))
         return 0

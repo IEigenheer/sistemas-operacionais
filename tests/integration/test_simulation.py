@@ -1,4 +1,4 @@
-from dataclasses import replace
+﻿from dataclasses import replace
 from pathlib import Path
 import json
 import pytest
@@ -115,3 +115,13 @@ def test_cli_output_validation_and_html(tmp_path,capsys):
     assert json.loads(metrics.read_text())['final_clock']==7
     assert main(['--workload','missing.json'])==2
     assert 'error:' in capsys.readouterr().err
+
+
+def test_demo_replay_snapshots_show_accumulated_metrics():
+    cfg = Config(scheduler='rr', quantum=3, context_cost=1, page_policy='lru', frames=3, disk_policy='sstf', cache_blocks=4, journal=True)
+    engine, report = execute('demo_replay', cfg, capture=True)
+    summaries = [snapshot['summary'] for snapshot in engine.snapshots]
+    for key, expected in [('page_faults', report['memory']['faults']), ('disk_distance', report['devices']['block']['distance']), ('cache_hits', report['files']['cache_hits'])]:
+        assert summaries[0][key] == 0
+        assert summaries[-1][key] == expected > 0
+        assert [s[key] for s in summaries] == sorted(s[key] for s in summaries)
